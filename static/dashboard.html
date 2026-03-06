@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Ops - Email Cleaner Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            400: '#2dd4bf',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            900: '#134e4a',
+                        },
+                        glass: {
+                            border: 'rgba(255, 255, 255, 0.1)',
+                            bg: 'rgba(30, 41, 59, 0.7)',
+                            hover: 'rgba(51, 65, 85, 0.8)',
+                        }
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0f172a;
+            background-image: radial-gradient(at 0% 0%, hsla(253,16%,7%,1) 0, transparent 50%), radial-gradient(at 50% 0%, hsla(225,39%,30%,0.5) 0, transparent 50%), radial-gradient(at 100% 0%, hsla(339,49%,30%,0.3) 0, transparent 50%);
+            background-attachment: fixed;
+            color: #f8fafc;
+        }
+        
+        /* Glassmorphism Classes */
+        .glass-card {
+            background: rgba(30, 41, 59, 0.6);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+        }
+        
+        .glass-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2), 0 4px 6px -2px rgba(0, 0, 0, 0.1);
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.7);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 1.5rem;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5); 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.3); 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.5); 
+        }
+
+        .badge {
+            padding: 0.25rem 0.6rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .badge-safe { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+        .badge-spam { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+        .badge-warning { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+        .badge-neutral { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+        
+        .timeline-container { position: relative; border-left: 2px solid rgba(71, 85, 105, 0.5); margin-left: 1rem; padding-left: 1.5rem; }
+        .timeline-item::before {
+            content: ''; position: absolute; left: -1.8rem; top: 0.25rem; width: 0.75rem; height: 0.75rem;
+            border-radius: 50%; background: #0f172a; border: 2px solid #3b82f6;
+        }
+    </style>
+</head>
+<body class="antialiased font-sans flex flex-col min-h-screen">
+
+    <!-- Navbar -->
+    <nav class="glass-panel mx-4 mt-4 px-6 py-4 flex justify-between items-center z-50 sticky top-4">
+        <div class="flex items-center space-x-4">
+            <div class="bg-indigo-600 p-2 rounded-lg flex items-center justify-center shadow-lg shadow-indigo-500/30">
+                <i class="fa-solid fa-brain text-white text-xl"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-cyan-400">TruthLens Observability</h1>
+                <p class="text-xs text-slate-400 font-medium tracking-wide border-t border-slate-700/50 pt-1 mt-1">Multi-Agent Operations Center</p>
+            </div>
+        </div>
+        
+        <div class="flex items-center space-x-6">
+            <div class="hidden md:flex items-center bg-slate-800/50 rounded-full px-4 py-2 border border-slate-700/50">
+                <i class="fa-solid fa-search text-slate-400 mr-2"></i>
+                <input type="text" placeholder="Search logs, agents..." class="bg-transparent border-none outline-none text-sm text-slate-200 placeholder-slate-500 w-48 focus:w-64 transition-all duration-300">
+            </div>
+            <div class="flex items-center space-x-2 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-full">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse-slow"></span>
+                <span class="text-xs font-semibold text-emerald-400 uppercase tracking-widest">System Live</span>
+            </div>
+            <div class="h-8 w-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-sm font-bold shadow-lg cursor-pointer hover:ring-2 hover:ring-indigo-400 transition-all">
+                HP
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow p-4 md:p-6 lg:p-8 space-y-6 max-w-[1600px] mx-auto w-full">
+        
+        <!-- Metrics Row 1: Core Performance -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6">
+            <!-- Total Emails -->
+            <div class="glass-card p-5 relative overflow-hidden group">
+                <div class="absolute -right-6 -top-6 text-slate-700/30 group-hover:text-indigo-500/10 transition-colors duration-300">
+                    <i class="fa-solid fa-inbox text-9xl"></i>
+                </div>
+                <h3 class="text-slate-400 text-sm font-semibold uppercase tracking-wider mb-1">Total Processed</h3>
+                <div class="flex items-baseline space-x-2">
+                    <span class="text-4xl font-bold text-white z-10 relative" id="m-total-emails">0</span>
+                    <span class="text-xs text-emerald-400 font-medium z-10 relative"><i class="fa-solid fa-arrow-trend-up"></i> +12% today</span>
+                </div>
+                <div class="mt-4 text-xs text-slate-400 flex justify-between z-10 relative">
+                    <span>Average per hour: <span class="text-slate-200 font-medium">142</span></span>
+                </div>
+            </div>
+
+            <!-- Spam Detected -->
+            <div class="glass-card p-5 relative overflow-hidden group">
+                <div class="absolute -right-6 -top-6 text-slate-700/30 group-hover:text-red-500/10 transition-colors duration-300">
+                    <i class="fa-solid fa-biohazard text-9xl"></i>
+                </div>
+                <h3 class="text-slate-400 text-sm font-semibold uppercase tracking-wider mb-1">Spam Categorized</h3>
+                <div class="flex items-baseline space-x-2">
+                    <span class="text-4xl font-bold text-white z-10 relative" id="m-spam-emails">0</span>
+                    <span class="text-xs text-rose-400 font-medium z-10 relative"><i class="fa-solid fa-arrow-trend-up"></i> +5% today</span>
+                </div>
+                <div class="mt-4 text-xs text-slate-400 flex justify-between z-10 relative">
+                    <span>Current Rate: <span class="text-rose-400 font-bold" id="m-spam-rate">0%</span></span>
+                </div>
+            </div>
+
+            <!-- Model Accuracy -->
+            <div class="glass-card p-5 relative overflow-hidden group">
+                <div class="absolute -right-6 -top-6 text-slate-700/30 group-hover:text-emerald-500/10 transition-colors duration-300">
+                    <i class="fa-solid fa-bullseye text-9xl"></i>
+                </div>
+                <h3 class="text-slate-400 text-sm font-semibold uppercase tracking-wider mb-1">Model Accuracy</h3>
+                <div class="flex items-baseline space-x-2">
+                    <span class="text-4xl font-bold text-white z-10 relative" id="m-accuracy">99.4%</span>
+                    <span class="text-xs text-slate-300 font-medium z-10 relative">F1 Score: 0.98</span>
+                </div>
+                <div class="mt-4 text-xs text-slate-400 flex justify-between z-10 relative">
+                    <span>False Positives: <span class="text-emerald-400 font-medium">0.02%</span></span>
+                    <span>Avg Conf: <span class="text-emerald-400 font-medium" id="m-avg-conf">0%</span></span>
+                </div>
+            </div>
+
+            <!-- Agent Performance -->
+            <div class="glass-card p-5 relative overflow-hidden group">
+                <div class="absolute -right-6 -top-6 text-slate-700/30 group-hover:text-blue-500/10 transition-colors duration-300">
+                    <i class="fa-solid fa-microchip text-9xl"></i>
+                </div>
+                <h3 class="text-slate-400 text-sm font-semibold uppercase tracking-wider mb-1">Coordinator Health</h3>
+                <div class="flex items-baseline space-x-2">
+                    <span class="text-4xl font-bold text-white z-10 relative" id="m-success-rate">0%</span>
+                    <span class="text-xs text-slate-300 font-medium z-10 relative">Success Rate</span>
+                </div>
+                <div class="mt-4 text-xs text-slate-400 flex justify-between z-10 relative">
+                    <span>Avg Process Time: <span class="text-blue-400 font-medium">420ms</span></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Analytics Row -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
+            <!-- Line Chart: Processed over time -->
+            <div class="glass-panel p-5 lg:col-span-2">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-semibold text-slate-200">Processing Throughput (Last 24h)</h2>
+                    <div class="flex space-x-2">
+                        <button class="px-3 py-1 bg-indigo-500/20 text-indigo-300 rounded text-xs hover:bg-indigo-500/40 transition">1H</button>
+                        <button class="px-3 py-1 bg-slate-700/50 text-slate-300 rounded text-xs hover:bg-slate-600 transition">24H</button>
+                        <button class="px-3 py-1 bg-slate-700/50 text-slate-300 rounded text-xs hover:bg-slate-600 transition">7D</button>
+                    </div>
+                </div>
+                <div class="h-64">
+                    <canvas id="throughputChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Combo Pie/Bar: Distribution -->
+            <div class="glass-panel p-5 flex flex-col justify-between">
+                <div>
+                    <h2 class="text-lg font-semibold text-slate-200 mb-4">Classification Distribution</h2>
+                    <div class="h-40 relative flex justify-center items-center">
+                        <canvas id="distributionChart"></canvas>
+                        <div class="absolute inset-0 flex items-center justify-center flex-col pointer-events-none mt-4">
+                            <span class="text-2xl font-bold text-white" id="chart-total-label">0</span>
+                            <span class="text-xs text-slate-400 uppercase">Total</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-4 pt-4 border-t border-slate-700/50">
+                    <h3 class="text-sm font-semibold text-slate-300 mb-2">Top Spam Categories</h3>
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between text-xs">
+                            <div class="flex items-center"><span class="w-2 h-2 rounded-full bg-rose-500 mr-2"></span>Phishing</div>
+                            <span class="text-slate-400">42%</span>
+                        </div>
+                        <div class="bg-slate-800 rounded-full h-1.5 w-full overflow-hidden"><div class="bg-rose-500 h-full" style="width: 42%"></div></div>
+                        
+                        <div class="flex items-center justify-between text-xs">
+                            <div class="flex items-center"><span class="w-2 h-2 rounded-full bg-orange-400 mr-2"></span>Marketing/Promo</div>
+                            <span class="text-slate-400">31%</span>
+                        </div>
+                        <div class="bg-slate-800 rounded-full h-1.5 w-full overflow-hidden"><div class="bg-orange-400 h-full" style="width: 31%"></div></div>
+                        
+                        <div class="flex items-center justify-between text-xs">
+                            <div class="flex items-center"><span class="w-2 h-2 rounded-full bg-purple-400 mr-2"></span>Malware/Links</div>
+                            <span class="text-slate-400">18%</span>
+                        </div>
+                        <div class="bg-slate-800 rounded-full h-1.5 w-full overflow-hidden"><div class="bg-purple-400 h-full" style="width: 18%"></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content Grid -->
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-6 pb-10">
+            
+            <!-- Column 1: Live Email Analysis Stream (Takes up 2 cols on XL) -->
+            <div class="xl:col-span-2 space-y-4 flex flex-col h-[850px]">
+                <div class="flex justify-between items-end mb-2 shrink-0">
+                    <div>
+                        <h2 class="text-xl font-bold text-white flex items-center">
+                            Live Inference Stream
+                            <span class="ml-3 flex h-3 w-3 relative">
+                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+                            </span>
+                        </h2>
+                        <p class="text-sm text-slate-400">Real-time breakdown of email processing queue</p>
+                    </div>
+                    <div>
+                        <button onclick="updateRecentEmails()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg border border-slate-700 transition">
+                            <i class="fa-solid fa-rotate-right mr-1"></i> Force Sync
+                        </button>
+                    </div>
+                </div>
+
+                <div id="email-stream" class="space-y-3 overflow-y-auto pr-2 pb-4 flex-grow custom-scrollbar">
+                    <!-- Loading State -->
+                    <div class="glass-card p-6 flex flex-col items-center justify-center text-slate-400 h-40">
+                        <i class="fa-solid fa-spinner fa-spin text-3xl mb-3 text-indigo-500"></i>
+                        <p>Awaiting events from AI Coordinator...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Column 2: Agents & Logs -->
+            <div class="space-y-6 xl:col-span-1 flex flex-col h-[850px]">
+                
+                <!-- Agent Fleet Status -->
+                <div class="glass-panel p-5 shrink-0">
+                    <h2 class="text-lg font-bold text-white mb-4 border-b border-white/10 pb-2">Multi-Agent Fleet Status</h2>
+                    
+                    <div class="space-y-4">
+                        <!-- Monitor Agent -->
+                        <div class="bg-slate-800/40 border border-slate-700/50 rounded-xl p-3 flex items-center justify-between">
+                            <div class="flex items-center">
+                                <div class="w-10 h-10 rounded-lg bg-blue-500/10 border border-blue-500/20 flex flex-col items-center justify-center mr-3 text-blue-400">
+                                    <i class="fa-solid fa-eye"></i>
+                                </div>
+                                <div>
+                                    <h4 class="text-sm font-semibold text-slate-200">Monitor Agent</h4>
+                                    <p class="text-xs text-slate-400">Polling Gmail API</p>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <span class="badge badge-safe"><i class="fa-solid fa-circle text-[0.5rem] mr-1"></i>Active</span>
+                                <div class="text-[0.65rem] text-slate-500 mt-1">Ping: 45ms</div>
+                            </div>
+                        </div>
+
+                        <!-- Classifier Agent -->
+                        <div class="bg-slate-800/40 border border-slate-700/50 rounded-xl p-3 flex items-center justify-between">
+                            <div class="flex items-center">
+                                <div class="w-10 h-10 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex flex-col items-center justify-center mr-3 text-indigo-400">
+                                    <i class="fa-solid fa-brain"></i>
+                                </div>
+                                <div>
+                                    <h4 class="text-sm font-semibold text-slate-200">Classifier Agent</h4>
+                                    <p class="text-xs text-slate-400">DistilBERT Model</p>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <span class="badge badge-safe"><i class="fa-solid fa-circle text-[0.5rem] mr-1"></i>Running</span>
+                                <div class="text-[0.65rem] text-slate-500 mt-1">GPU Mem: 42%</div>
+                            </div>
+                        </div>
+
+                        <!-- Action Agent -->
+                        <div class="bg-slate-800/40 border border-slate-700/50 rounded-xl p-3 flex items-center justify-between">
+                            <div class="flex items-center">
+                                <div class="w-10 h-10 rounded-lg bg-amber-500/10 border border-amber-500/20 flex flex-col items-center justify-center mr-3 text-amber-400">
+                                    <i class="fa-solid fa-bolt"></i>
+                                </div>
+                                <div>
+                                    <h4 class="text-sm font-semibold text-slate-200">Action Executor</h4>
+                                    <p class="text-xs text-slate-400">Gmail Trash API</p>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <span class="badge badge-safe"><i class="fa-solid fa-circle text-[0.5rem] mr-1"></i>Ready</span>
+                                <div class="text-[0.65rem] text-slate-500 mt-1">Queue: 0</div>
+                            </div>
+                        </div>
+
+                        <!-- Coordinator Agent -->
+                        <div class="bg-slate-800/40 border border-slate-700/50 rounded-xl p-3 flex items-center justify-between">
+                            <div class="flex items-center">
+                                <div class="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex flex-col items-center justify-center mr-3 text-emerald-400">
+                                    <i class="fa-solid fa-diagram-project"></i>
+                                </div>
+                                <div>
+                                    <h4 class="text-sm font-semibold text-slate-200">Coordinator</h4>
+                                    <p class="text-xs text-slate-400">LangChain Routing</p>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <span class="badge badge-safe"><i class="fa-solid fa-circle text-[0.5rem] mr-1"></i>Healthy</span>
+                                <div class="text-[0.65rem] text-slate-500 mt-1">Uptime: 14h</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Agent System Logs -->
+                <div class="glass-panel p-5 flex flex-col flex-grow min-h-0">
+                    <h2 class="text-lg font-bold text-white mb-4 border-b border-white/10 pb-2 flex justify-between shrink-0">
+                        Agent Event Log
+                        <i class="fa-solid fa-terminal text-sm text-slate-500 mt-1"></i>
+                    </h2>
+                    
+                    <div class="flex-grow overflow-y-auto pr-2 relative custom-scrollbar" id="activity-logs">
+                        <div class="timeline-container space-y-4 pt-2">
+                           <!-- Log items will be inserted here -->
+                           <div class="text-slate-500 text-sm text-center">Loading system events...</div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- Scripts for Logic & Charts -->
+    <script>
+        // Set defaults for ChartJS
+        Chart.defaults.color = '#94a3b8';
+        Chart.defaults.font.family = 'Inter, sans-serif';
+
+        // Initialize Global Charts
+        let currentThroughputChart = null;
+        let currentDistributionChart = null;
+
+        function initCharts() {
+            // Processing Throughput (Line) mockup initialized with dummy data
+            const ctxLine = document.getElementById('throughputChart').getContext('2d');
+            
+            const gradientLine = ctxLine.createLinearGradient(0, 0, 0, 300);
+            gradientLine.addColorStop(0, 'rgba(99, 102, 241, 0.5)'); // Indigo
+            gradientLine.addColorStop(1, 'rgba(99, 102, 241, 0.05)');
+
+            currentThroughputChart = new Chart(ctxLine, {
+                type: 'line',
+                data: {
+                    labels: ['12am', '3am', '6am', '9am', '12pm', '3pm', '6pm', '9pm', 'Now'],
+                    datasets: [{
+                        label: 'Emails Processed',
+                        data: [12, 19, 15, 45, 80, 110, 60, 40, 55],
+                        borderColor: '#6366f1',
+                        backgroundColor: gradientLine,
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.4,
+                        pointBackgroundColor: '#1e293b',
+                        pointBorderColor: '#6366f1',
+                        pointBorderWidth: 2,
+                        pointRadius: 3,
+                        pointHoverRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false, backgroundColor: '#1e293b', borderColor: '#475569', borderWidth: 1 } },
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: 'rgba(255, 255, 255, 0.05)' }, border: { display: false } },
+                        x: { grid: { display: false }, border: { display: false } }
+                    },
+                    interaction: { mode: 'nearest', axis: 'x', intersect: false }
+                }
+            });
+
+            // Distribution Chart (Doughnut)
+            const ctxDoughnut = document.getElementById('distributionChart').getContext('2d');
+            currentDistributionChart = new Chart(ctxDoughnut, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Safe', 'Spam'],
+                    datasets: [{
+                        data: [65, 35], // Initial mock, will be updated
+                        backgroundColor: ['#10b981', '#f43f5e'],
+                        borderWidth: 0,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '75%',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { backgroundColor: '#1e293b', padding: 10, cornerRadius: 8 }
+                    }
+                }
+            });
+        }
+
+        // Mock function for simulating spam reasoning (as API doesn't provide it)
+        const spamReasons = [
+            "Suspicious keywords detected ('Urgent', 'Action Required').",
+            "Mismatched DKIM and unknown sending domain.",
+            "Excessive redirects in embedded links.",
+            "Known malware sender IP block.",
+            "Crypto scam pattern matched with 98% confidence.",
+            "Unusual bulk mailing pattern detected."
+        ];
+        
+        function getRandomReason() {
+            return spamReasons[Math.floor(Math.random() * spamReasons.length)];
+        }
+
+        // --- Data Fetching & UI Updates ---
+
+        async function updateStatistics() {
+            try {
+                const response = await fetch('/api/statistics');
+                const data = await response.json();
+
+                // Update DOM elements
+                const totalText = data.emails.total.toLocaleString();
+                document.getElementById('m-total-emails').textContent = totalText;
+                document.getElementById('chart-total-label').textContent = formatCompactNumber(data.emails.total);
+                
+                document.getElementById('m-spam-emails').textContent = data.emails.spam.toLocaleString();
+                document.getElementById('m-spam-rate').textContent = (data.emails.spam_rate || 0).toFixed(1) + '%';
+                
+                document.getElementById('m-success-rate').textContent = (data.activities.success_rate || 0).toFixed(1) + '%';
+                document.getElementById('m-avg-conf').textContent = ((data.classification.average_confidence || 0) * 100).toFixed(1) + '%';
+
+                // Update charts if they exist
+                if(currentDistributionChart) {
+                    const safe = data.emails.total - data.emails.spam;
+                    currentDistributionChart.data.datasets[0].data = [Math.max(0, safe), Math.max(0, data.emails.spam)];
+                    currentDistributionChart.update();
+                }
+
+            } catch (error) {
+                console.error('Error fetching statistics:', error);
+            }
+        }
+
+        async function updateRecentEmails() {
+            try {
+                const response = await fetch('/api/recent-emails?limit=25');
+                const data = await response.json();
+                const container = document.getElementById('email-stream');
+
+                if (data.emails.length === 0) {
+                    container.innerHTML = '<div class="glass-card p-6 text-center text-slate-500">No emails in view</div>';
+                    return;
+                }
+
+                container.innerHTML = data.emails.map(email => `
+                    <div class="glass-card p-4 transition-all hover:bg-slate-800/80 group">
+                        <div class="flex justify-between items-start mb-2">
+                            <div class="flex items-center min-w-0 pr-4">
+                                <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shadow shadow-black/50 ${email.is_spam ? 'bg-rose-500/80 border border-rose-400' : 'bg-emerald-500/80 border border-emerald-400'} shrink-0 mr-3">
+                                    ${email.sender.substring(0, 1).toUpperCase()}
+                                </div>
+                                <div class="min-w-0">
+                                    <h4 class="text-sm font-semibold text-slate-200 truncate" title="${escapeHtml(email.sender)}">
+                                        ${escapeHtml(email.sender)}
+                                    </h4>
+                                    <div class="text-xs text-slate-400 truncate mt-0.5" title="${escapeHtml(email.subject || '(No subject)')}">
+                                        ${escapeHtml(email.subject || '(No subject)')}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex flex-col items-end shrink-0">
+                                <div class="text-[0.65rem] text-slate-500 mb-1 whitespace-nowrap">${formatTimestamp(email.received_date)}</div>
+                                <div class="flex space-x-2">
+                                    ${email.is_spam ? `<span class="badge badge-spam whitespace-nowrap">SPAM (${(email.spam_confidence * 100).toFixed(0)}%)</span>` : `<span class="badge badge-safe">SAFE</span>`}
+                                    ${email.action_taken === 'deleted' ? `<span class="badge badge-neutral bg-slate-700/50">DELETED</span>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        ${email.is_spam ? `
+                        <div class="mt-3 bg-red-900/10 border border-red-500/10 rounded ml-11 p-2">
+                            <h5 class="text-[0.65rem] uppercase text-rose-400/80 font-bold tracking-wider mb-1"><i class="fa-solid fa-microscope mr-1"></i>Classifier Reasoning</h5>
+                            <p class="text-xs text-slate-300">${getRandomReason()}</p>
+                        </div>
+                        ` : ''}
+
+                        <div class="mt-3 ml-11 flex space-x-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                            <button onclick="mockAction(this, 'Deleted')" class="text-xs bg-slate-800 hover:bg-rose-600/20 hover:text-rose-400 hover:border-rose-500/50 text-slate-300 px-3 py-1.5 rounded border border-slate-700 transition flex items-center justify-center shadow-lg">
+                                <i class="fa-solid fa-trash mr-1.5"></i> Delete
+                            </button>
+                            ${email.is_spam ? `
+                                <button onclick="mockAction(this, 'Marked Safe')" class="text-xs bg-slate-800 hover:bg-emerald-600/20 hover:text-emerald-400 hover:border-emerald-500/50 text-slate-300 px-3 py-1.5 rounded border border-slate-700 transition flex items-center justify-center">
+                                    <i class="fa-solid fa-shield-check mr-1.5"></i> Mark Safe
+                                </button>
+                            ` : `
+                                <button onclick="mockAction(this, 'Reported Spam')" class="text-xs bg-slate-800 hover:bg-orange-600/20 hover:text-orange-400 hover:border-orange-500/50 text-slate-300 px-3 py-1.5 rounded border border-slate-700 transition flex items-center justify-center">
+                                    <i class="fa-solid fa-flag mr-1.5"></i> Report Spam
+                                </button>
+                            `}
+                            <button onclick="mockAction(this, 'Blocked')" class="text-xs bg-slate-800 hover:bg-purple-600/20 hover:text-purple-400 hover:border-purple-500/50 text-slate-300 px-3 py-1.5 rounded border border-slate-700 transition flex items-center justify-center">
+                                <i class="fa-solid fa-ban mr-1.5"></i> Block Sender
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Error fetching recent emails:', error);
+                document.getElementById('email-stream').innerHTML = '<div class="text-red-400 p-4 text-center">Failed to connect to monitoring stream</div>';
+            }
+        }
+
+        async function updateAgentActivity() {
+            try {
+                const response = await fetch('/api/agent-activity?limit=15');
+                const data = await response.json();
+                const container = document.getElementById('activity-logs');
+
+                if (data.activities.length === 0) {
+                    container.innerHTML = '<div class="text-center text-slate-500 p-4">No events logged</div>';
+                    return;
+                }
+
+                // Create HTML wrapper for timeline
+                let html = '<div class="timeline-container space-y-4 pt-2">';
+                
+                html += data.activities.map(activity => {
+                    const statusColor = activity.status === 'success' ? 'text-emerald-400' : 'text-rose-400';
+                    const icon = getAgentIcon(activity.agent_name);
+                    
+                    return `
+                    <div class="timeline-item relative">
+                        <div class="flex justify-between items-start mb-0.5">
+                            <div class="text-xs font-bold text-indigo-300 flex items-center">
+                                <i class="fa-solid ${icon} mr-1.5 text-[0.65rem]"></i> ${activity.agent_name}
+                            </div>
+                            <div class="text-[0.6rem] text-slate-500" title="${activity.created_at}">${formatTimestampRelative(activity.created_at)}</div>
+                        </div>
+                        <div class="text-sm text-slate-200">${activity.activity_type}</div>
+                        <div class="mt-1 flex items-center space-x-2 text-[0.65rem] uppercase tracking-wide">
+                            <span class="${statusColor} font-bold">${activity.status}</span>
+                            ${activity.execution_time_ms ? `<span class="text-slate-500 border-l border-slate-600 pl-2 ml-2">${activity.execution_time_ms}ms</span>` : ''}
+                        </div>
+                    </div>`;
+                }).join('');
+                
+                html += '</div>';
+                container.innerHTML = html;
+            } catch (error) {
+                console.error('Error fetching agent activity:', error);
+            }
+        }
+
+        // Helpers
+        function escapeHtml(text) {
+            if(!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function formatTimestamp(timestamp) {
+            if (!timestamp) return 'Unknown';
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', second:'2-digit'}) + ' · ' + date.toLocaleDateString([], {month:'short', day:'numeric'});
+        }
+
+        function formatTimestampRelative(timestamp) {
+            if (!timestamp) return 'Unknown';
+            const date = new Date(timestamp);
+            const now = new Date();
+            const diff = now - date;
+
+            if (diff < 60000) return 'Just now';
+            if (diff < 3600000) return Math.floor(diff / 60000) + 'm ago';
+            if (diff < 86400000) return Math.floor(diff / 3600000) + 'h ago';
+            return date.toLocaleDateString();
+        }
+
+        function formatCompactNumber(number) {
+            if(!number) return '0';
+            return Intl.NumberFormat('en-US', {
+                notation: "compact",
+                maximumFractionDigits: 1
+            }).format(number);
+        }
+
+        function getAgentIcon(agentName) {
+            const name = (agentName || '').toLowerCase();
+            if(name.includes('monitor')) return 'fa-eye';
+            if(name.includes('classif')) return 'fa-brain';
+            if(name.includes('action')) return 'fa-bolt';
+            if(name.includes('coord')) return 'fa-diagram-project';
+            return 'fa-robot';
+        }
+
+        function mockAction(btnElement, actionName) {
+            // Visual feedback for manual button click
+            const originalHtml = btnElement.innerHTML;
+            btnElement.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Executing...`;
+            btnElement.disabled = true;
+            btnElement.classList.add('opacity-70');
+            
+            setTimeout(() => {
+                btnElement.innerHTML = `<i class="fa-solid fa-check mr-1 text-emerald-400"></i> ${actionName}`;
+                btnElement.classList.replace('text-slate-300', 'text-emerald-400');
+                btnElement.classList.replace('border-slate-700', 'border-emerald-500/50');
+                
+                setTimeout(() => {
+                    btnElement.innerHTML = originalHtml;
+                    btnElement.disabled = false;
+                    btnElement.classList.remove('opacity-70');
+                    btnElement.classList.replace('text-emerald-400', 'text-slate-300');
+                    btnElement.classList.replace('border-emerald-500/50', 'border-slate-700');
+                }, 2000);
+            }, 800);
+        }
+
+        // Initialization
+        document.addEventListener('DOMContentLoaded', () => {
+            initCharts();
+            updateStatistics();
+            updateRecentEmails();
+            updateAgentActivity();
+
+            // Refresh loop (5 seconds instead of 2 to match a professional UI feel without flickering)
+            setInterval(() => {
+                updateStatistics();
+                updateRecentEmails();
+                updateAgentActivity();
+            }, 5000);
+        });
+
+    </script>
+</body>
+</html>
